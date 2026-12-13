@@ -6560,12 +6560,16 @@ function updateTouchUI(){const tu=$('#touch');const show=touchOn&&(mode==='play'
 
 /* ================= MODÈLES 3D RÉALISTES (glTF animés) ================= */
 const MODELS={};let frameDt=0.016;
-function loadModels(){return new Promise(res=>{if(!THREE.GLTFLoader||!THREE.SkeletonUtils){res();return;}const L=new THREE.GLTFLoader();let n=0;const done=()=>{if(++n>=2)res();};
+/* Charge un modèle embarqué en base64 (X.js -> window.__GLB[key]) : essaie models/X.js, puis la racine du site */
+function loadGLBScript(key,file){return new Promise(res=>{const paths=['models/'+file,file,'/models/'+file];
+  const go=i=>{if(i>=paths.length){console.warn('modèle introuvable',file,paths);res(null);return;}
+    const sc=document.createElement('script');sc.src=paths[i];sc.onerror=()=>{sc.remove();go(i+1);};
+    sc.onload=()=>{try{const b=atob(window.__GLB[key]);const u=new Uint8Array(b.length);for(let j=0;j<b.length;j++)u[j]=b.charCodeAt(j);delete window.__GLB[key];sc.remove();res(u.buffer);}catch(e){console.warn('modèle illisible',file,e);go(i+1);}};
+    document.head.appendChild(sc);};go(0);});}
+function loadModels(){return new Promise(res=>{if(!THREE.GLTFLoader||!THREE.SkeletonUtils){console.warn('GLTFLoader/SkeletonUtils absent');res();return;}const L=new THREE.GLTFLoader();let n=0;const done=()=>{if(++n>=2)res();};
   setTimeout(res,20000);
-  for(const [k,f] of [['soldier','models/Soldier.js'],['xbot','models/Xbot.js']]){const sc=document.createElement('script');sc.src=f;
-    sc.onload=()=>{try{const b64=window.__GLB[k];const bin=atob(b64);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);delete window.__GLB[k];
-      L.parse(u.buffer,'',g=>{MODELS[k]=g;done();},e=>{console.warn('modèle invalide',f,e);done();});}catch(e){console.warn(e);done();}};
-    sc.onerror=()=>{console.warn('modèle introuvable',f);done();};document.head.appendChild(sc);}});}
+  for(const [k,f] of [['soldier','Soldier.js'],['xbot','Xbot.js']]){loadGLBScript(k,f).then(buf=>{if(!buf){done();return;}
+    try{L.parse(buf,'',g=>{MODELS[k]=g;done();},e=>{console.warn('modèle invalide',f,e);done();});}catch(e){console.warn(e);done();}});}});}
 const BN=(root,n)=>root.getObjectByName('mixamorig'+n)||root.getObjectByName('mixamorig:'+n);
 const _Y=new THREE.Vector3(0,1,0);
 class RealBody{
@@ -6595,7 +6599,20 @@ function makeRealCharacter(kind,opt){opt=opt||{};const rb=new RealBody(kind,opt)
   const s=1.74*(opt.h||1)/h;rb.root.scale.multiplyScalar(s);rb.root.updateMatrixWorld(true);let f2=wy('LeftToe_End');if(f2===null)f2=wy('LeftToeBase');if(f2===null)f2=foot*s;rb.root.position.y-=f2-0.015;}
   const D=()=>new THREE.Object3D();
   return{root,rig,real:rb,torso:D(),head:D(),lL:{hip:D(),knee:D()},lR:{hip:D(),knee:D()},aL:{sh:D(),el:D()},aR:{sh:D(),el:D()},mats:rb.mats,dispose(){rb.mixer.stopAllAction();rb.mats.forEach(m=>m.dispose());}};}
-function pedChar(){if(MODELS.soldier&&Math.random()<0.6){if(MODELS.xbot&&Math.random()<0.3)return makeRealCharacter('xbot',{c1:'#'+new THREE.Color().setHSL(Math.random(),0.5,0.45).getHexString(),c2:'#'+new THREE.Color().setHSL(Math.random(),0.3,0.2).getHexString(),h:0.94+Math.random()*0.1});
+const PED3D={mode:null};
+function ped3dChar(k){const hs=(s,l)=>'#'+new THREE.Color().setHSL(Math.random(),s,l).getHexString();
+  if(k==='mix'){const a=['soldier','xbot','striker'].filter(x=>MODELS[x]);k=a.length?a[Math.random()*a.length|0]:null;}
+  if(k==='xbot'&&MODELS.xbot)return makeRealCharacter('xbot',{c1:hs(.5,.45),c2:hs(.3,.2),h:0.94+Math.random()*0.1});
+  if(k==='soldier'&&MODELS.soldier)return makeRealCharacter('soldier',{tint:hs(.25+Math.random()*.3,.62+Math.random()*.3),h:0.95+Math.random()*0.1});
+  if(k==='striker'&&MODELS.striker)return makeRealCharacter('striker',{h:0.95+Math.random()*0.1});
+  return null;}
+function spawn3DPeds(kind,n){let ok=0;for(let i=0;i<n;i++){const ch=ped3dChar(kind);if(!ch){if(!ok)toast('Modèle 3D non chargé','Vérifie Soldier.js / Xbot.js / Striker.js',2200);return ok;}
+    scene.add(ch.root);const a=player.yaw+(Math.random()-.5)*(n>1?2.2:0.4),d=(n>1?4:3.5)+Math.random()*(n>1?7:0);const x=player.x+Math.sin(a)*d,z=player.z+Math.cos(a)*d;
+    const p={type:'civ',ch,x,z,y:groundY(x,z),yaw:0,ph:Math.random()*6,spd:1.1+Math.random()*0.6,down:0,vx:0,vz:0,vy:0,hp:100,dead:false,flee:0};pedPath(p,{x:player.x,z:player.z});p.x=x;p.z=z;p.y=groundY(x,z);pedRepath(p);peds.push(p);ok++;}
+  return ok;}
+function convertPeds(to3d){let n=0;for(const p of peds){if(p.type!=='civ'||p.dead||p.down>0)continue;if(!!p.ch.real===to3d)continue;
+    const nc=to3d?ped3dChar('mix'):makeCharacter(randomLook(),0.5);if(!nc)continue;scene.remove(p.ch.root);p.ch.dispose();p.ch=nc;scene.add(nc.root);nc.root.position.set(p.x,p.y,p.z);n++;}return n;}
+function pedChar(){if(PED3D.mode){const c=ped3dChar(PED3D.mode);if(c)return c;}if(MODELS.soldier&&Math.random()<0.6){if(MODELS.xbot&&Math.random()<0.3)return makeRealCharacter('xbot',{c1:'#'+new THREE.Color().setHSL(Math.random(),0.5,0.45).getHexString(),c2:'#'+new THREE.Color().setHSL(Math.random(),0.3,0.2).getHexString(),h:0.94+Math.random()*0.1});
   return makeRealCharacter('soldier',{tint:'#'+new THREE.Color().setHSL(Math.random(),0.25+Math.random()*0.3,0.62+Math.random()*0.3).getHexString(),h:0.95+Math.random()*0.1});}
   return makeCharacter(randomLook(),0.5);}
 function playerChar(){if(look.model==='striker'&&MODELS.striker)return makeRealCharacter('striker',{h:look.height});if(look.model==='realiste'&&MODELS.soldier)return makeRealCharacter('soldier',{h:look.height});if(look.model==='mannequin'&&MODELS.xbot)return makeRealCharacter('xbot',{c1:look.shirtCol,c2:look.pantsCol,h:look.height});return makeCharacter(look,1);}
@@ -7905,10 +7922,10 @@ function loadStriker(){return new Promise(res=>{if(MODELS.striker||!THREE.GLTFLo
 class ModelCar extends Car{constructor(type,color,x,z,h){super(type,color,x,z,h);const T=this.t;while(this.body.children.length)this.body.remove(this.body.children[0]);for(const w of this.wheels)w.w.visible=false;
   const m=T.glb.clone(true);const box=new THREE.Box3().setFromObject(m);const sz=box.getSize(new THREE.Vector3());const s=T.L/Math.max(sz.z,sz.x,0.01);m.scale.setScalar(s);m.rotation.y=T.rot||0;m.updateMatrixWorld(true);const b2=new THREE.Box3().setFromObject(m);const c=b2.getCenter(new THREE.Vector3());m.position.set(-c.x,-b2.min.y,-c.z);
   m.traverse(o=>{if(o.isMesh){o.castShadow=true;if(T.paint&&o.material&&new RegExp(T.paint,'i').test(o.material.name||'')){o.material=this.paint;}}});this.body.add(m);this.tail=new THREE.Mesh(new THREE.BoxGeometry(0.01,0.01,0.01),tailMat);this.body.add(this.tail);}}
-async function loadVehicleXML(){let txt=null;try{const r=await fetch('vehicles/vehicles.xml',{cache:'no-store'});if(!r.ok)return;txt=await r.text();}catch(e){return;}
+async function loadVehicleXML(){let txt=null,vdir='vehicles/';for(const u of ['vehicles/vehicles.xml','vehicles.xml']){try{const r=await fetch(u,{cache:'no-store'});if(r.ok){txt=await r.text();vdir=u.slice(0,u.length-'vehicles.xml'.length);break;}}catch(e){}}if(txt===null)return;
   let doc;try{doc=new DOMParser().parseFromString(txt,'application/xml');}catch(e){return;}const L=new THREE.GLTFLoader();let n=0;
   for(const v of doc.querySelectorAll('vehicle')){const id=v.getAttribute('id'),file=v.getAttribute('model');if(!id||!file)continue;const base=CT[v.getAttribute('base')||'sedan']||CT.sedan;
-    try{const g=await new Promise((ok,ko)=>L.load('vehicles/'+file,ok,undefined,ko));CT[id]=Object.assign({},base,{name:v.getAttribute('name')||id,L:+(v.getAttribute('length')||base.L),max:+(v.getAttribute('maxspeed')||base.max*3.6)/3.6,acc:+(v.getAttribute('accel')||base.acc),rot:(+(v.getAttribute('rotate')||0))*Math.PI/180,paint:v.getAttribute('paint')||'',glb:g.scene});
+    try{const g=await new Promise((ok,ko)=>L.load(vdir+file,ok,undefined,ko));CT[id]=Object.assign({},base,{name:v.getAttribute('name')||id,L:+(v.getAttribute('length')||base.L),max:+(v.getAttribute('maxspeed')||base.max*3.6)/3.6,acc:+(v.getAttribute('accel')||base.acc),rot:(+(v.getAttribute('rotate')||0))*Math.PI/180,paint:v.getAttribute('paint')||'',glb:g.scene});
       geoCache[id]=carGeos(v.getAttribute('base')||'sedan');DEALER.push([id,+(v.getAttribute('price')||50000)]);n++;}catch(e){console.warn('véhicule',id,e);}}
   if(n)toast(n+' véhicule(s) 3D importé(s)','Disponibles chez Lyros Motors',2500);}
 {const _sc=spawnCar;spawnCar=function(x,z,h,type,col){if(type&&CT[type]&&CT[type].glb)return new ModelCar(type,col!==undefined?col:pick(CARCOL),x,z,h);return _sc(x,z,h,type,col);};}
@@ -7957,6 +7974,8 @@ function renderAdmin(){const P=POW;const tg=(k,n)=>`<button class="ab${P[k]?' on
   <h4>Pouvoirs <small>(clic gauche / tir pour lancer)</small></h4><div class="ag">${pw('fire','🔥 Boule de feu')}${pw('ice','❄️ Glace')}${pw('bolt','⚡ Éclairs')}${pw('laser','👁️ Lasers des yeux')}${pw('shock','💥 Onde de choc')}${pw(null,'✋ Aucun (armes)')}</div>
   <div class="ag">${tg('fly','🕊️ Voler')}${tg('aura','✨ Aura')}${tg('eyes','🔴 Yeux rouges')}<button class="ab${P.speed>1?' on':''}" data-a="speed">🏃 Super vitesse</button><button class="ab${P.jump>1?' on':''}" data-a="jump">🦘 Super saut</button></div>
   <div class="ag"><label>Couleur du feu / des effets <input type="color" id="adCol" value="${P.fireCol}"></label></div>
+  <h4>👥 PED 3D</h4><div class="ag"><button class="ab" data-a="ped_soldier">🪖 Soldat 3D</button><button class="ab" data-a="ped_xbot">🤖 Mannequin 3D</button><button class="ab" data-a="ped_striker">🦸 Striker 3D</button><button class="ab" data-a="ped_crowd">👥 Foule 3D (10)</button></div>
+  <div class="ag"><button class="ab${PED3D.mode?' on':''}" data-a="ped_all3d">🌆 Tous les PED en 3D</button><button class="ab" data-a="ped_classic">↩️ PED classiques</button></div>
   <h4>Monde</h4><div class="ag"><label>Heure <input type="range" id="adH" min="0" max="23.9" step="0.1" value="${timeOfDay.toFixed(1)}"></label><select id="adW">${WX.KINDS.map((k,i)=>`<option value="${i}"${i===WX.kind?' selected':''}>${k[1]} ${k[0]}</option>`).join('')}</select>
   <select id="adV"><option value="">🚗 Faire apparaître un véhicule…</option>${Object.keys(CT).filter(k=>k!=='heli'&&k!=='police').map(k=>`<option value="${k}">${CT[k].name||k}</option>`).join('')}<option value="heli">Hélicoptère</option></select>${tg('tpClick','📍 TP en cliquant sur la carte')}<button class="ab" data-a="clearW">⭐ Effacer les étoiles</button><button class="ab" data-a="night">🌙 Nuit / ☀️ Jour</button></div></div>`;
   const A=$('#admin');A.querySelector('#adX').onclick=closeAdmin;try{FXMENU.mount(A.querySelector('#adFx'));}catch(e){console.warn('FX',e);}
@@ -7967,6 +7986,10 @@ function renderAdmin(){const P=POW;const tg=(k,n)=>`<button class="ab${P[k]?' on
     else if(a==='full'){player.hp=100;player.armor=100;player.hunger=100;player.thirst=100;player.st=player.maxSt=220;for(const w in player.weapons){if(WEAP[w].mag){player.ammo[w]=999;player.mag[w]=WEAP[w].mag;}}toast('TOUT À FOND','',1200);}
     else if(a==='weapons'){for(const w in WEAP){player.weapons[w]=true;if(WEAP[w].mag){player.ammo[w]=999;player.mag[w]=WEAP[w].mag;}}toast('ARSENAL COMPLET','',1200);}
     else if(a==='heal'){player.hp=100;clearWounds(player.ch);}
+    else if(a==='ped_soldier'||a==='ped_xbot'||a==='ped_striker'){if(spawn3DPeds(a.slice(4),1))toast('PED 3D','Apparu devant toi',1200);}
+    else if(a==='ped_crowd'){const n=spawn3DPeds('mix',10);if(n)toast('FOULE 3D',n+' PED',1400);}
+    else if(a==='ped_all3d'){PED3D.mode='mix';const n=convertPeds(true);toast('PED 3D activés',n+' convertis',1500);}
+    else if(a==='ped_classic'){PED3D.mode=null;const n=convertPeds(false);toast('PED classiques',n+' convertis',1500);}
     else if(a==='speed')P.speed=P.speed>1?1:3;else if(a==='jump')P.jump=P.jump>1?1:3;
     else if(a==='clearW'){W.stars=0;onStarsCleared();}else if(a==='night')timeOfDay=night>0.5?12:23;save();renderAdmin();});
   A.querySelector('#adCol').oninput=e=>{P.fireCol=e.target.value;};A.querySelector('#adH').oninput=e=>{timeOfDay=+e.target.value;};A.querySelector('#adW').onchange=e=>{WX.set(+e.target.value);WX.rain=WX.target.rain;WX.cloud=WX.target.cloud;};
