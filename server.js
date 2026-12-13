@@ -18,7 +18,13 @@ const server=http.createServer(async(req,res)=>{try{const url=decodeURIComponent
     if(!a){await setAcc(p,b.hash,{});return send(res,200,{created:true,save:{}});}if(a.hash!==b.hash)return send(res,403,{error:'Code incorrect pour ce pseudo'});return send(res,200,{created:false,save:a.save||{}});}
   if(url==='/api/save'&&req.method==='POST'){const b=await body(req);if(!okPseudo(b.pseudo))return send(res,400,{error:'Pseudo invalide'});const p=b.pseudo.toLowerCase();const a=await getAcc(p);if(!a||a.hash!==b.hash)return send(res,403,{error:'Refusé'});await setAcc(p,a.hash,b.save||{});return send(res,200,{ok:true});}
   let f=path.normalize(path.join(ROOT,url==='/'?'index.html':url));if(!f.startsWith(ROOT)||f.includes(path.sep+'data'+path.sep)||f.endsWith('server.js')){res.writeHead(403);return res.end();}
-  fs.stat(f,(e,st)=>{if(e||!st.isFile()){res.writeHead(404);return res.end('404');}res.writeHead(200,{'Content-Type':TYPES[path.extname(f)]||'application/octet-stream','Cache-Control':f.endsWith('.html')?'no-cache':'public, max-age=86400'});fs.createReadStream(f).pipe(res);});
+  const ext=path.extname(f),bn=path.basename(f);
+  // Redirection : un modèle (.js/.glb) ou un véhicule (.xml) est cherché à l'endroit demandé, puis dans models/, vehicles/ et à la racine
+  const alts=['.js','.glb','.xml'].includes(ext)&&bn!=='package.json'?[f,path.join(ROOT,'models',bn),path.join(ROOT,'vehicles',bn),path.join(ROOT,bn)]:[f];
+  const next=i=>{if(i>=alts.length){res.writeHead(404);return res.end('404');}
+    fs.stat(alts[i],(e,st)=>{if(e||!st.isFile())return next(i+1);
+      res.writeHead(200,{'Content-Type':TYPES[ext]||'application/octet-stream','Content-Length':st.size,'Cache-Control':f.endsWith('.html')?'no-cache':'public, max-age=86400'});fs.createReadStream(alts[i]).pipe(res);});};
+  next(0);
 }catch(e){console.error(e);send(res,500,{error:'Erreur serveur'});}});
 server.listen(PORT,async()=>{await initStore();console.log('Los Lyros sur le port',PORT,pool?'(PostgreSQL)':'(fichier)');});
 
