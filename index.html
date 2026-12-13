@@ -184,7 +184,7 @@ body.tc #big{font-size:46px}body.tc #big small{font-size:15px}body.tc #toast{fon
 <div id="creator" class="hidden">
   <h1>LOS LYROS</h1>
   <h2>CRÉATION DU PERSONNAGE</h2>
-  <div class="row"><label>Modèle</label><div class="seg" data-k="model"><button data-v="realiste">Réaliste 3D</button><button data-v="mannequin">Mannequin</button><button data-v="perso">Perso créé</button></div></div>
+  <div class="row"><label>Modèle</label><div class="seg" data-k="model"><button data-v="realiste">Réaliste 3D</button><button data-v="mannequin">Mannequin</button><button data-v="striker">Striker</button><button data-v="perso">Perso créé</button></div></div>
   <p id="mNote" style="font:12px Inter;color:#9ab;margin:-4px 0 10px">« Réaliste 3D » et « Mannequin » sont des modèles animés (marche/course réelles). Les options peau/cheveux/tatouages s'appliquent au « Perso créé » ; le Mannequin prend les couleurs haut/bas.</p>
   <div class="row"><label>Sexe</label><div class="seg" data-k="sex"><button data-v="h">Homme</button><button data-v="f">Femme</button></div></div>
   <div class="row"><label>Couleur de peau</label><div class="sw" data-k="skin"></div></div>
@@ -6598,7 +6598,7 @@ function makeRealCharacter(kind,opt){opt=opt||{};const rb=new RealBody(kind,opt)
 function pedChar(){if(MODELS.soldier&&Math.random()<0.6){if(MODELS.xbot&&Math.random()<0.3)return makeRealCharacter('xbot',{c1:'#'+new THREE.Color().setHSL(Math.random(),0.5,0.45).getHexString(),c2:'#'+new THREE.Color().setHSL(Math.random(),0.3,0.2).getHexString(),h:0.94+Math.random()*0.1});
   return makeRealCharacter('soldier',{tint:'#'+new THREE.Color().setHSL(Math.random(),0.25+Math.random()*0.3,0.62+Math.random()*0.3).getHexString(),h:0.95+Math.random()*0.1});}
   return makeCharacter(randomLook(),0.5);}
-function playerChar(){if(look.model==='realiste'&&MODELS.soldier)return makeRealCharacter('soldier',{h:look.height});if(look.model==='mannequin'&&MODELS.xbot)return makeRealCharacter('xbot',{c1:look.shirtCol,c2:look.pantsCol,h:look.height});return makeCharacter(look,1);}
+function playerChar(){if(look.model==='striker'&&MODELS.striker)return makeRealCharacter('striker',{h:look.height});if(look.model==='realiste'&&MODELS.soldier)return makeRealCharacter('soldier',{h:look.height});if(look.model==='mannequin'&&MODELS.xbot)return makeRealCharacter('xbot',{c1:look.shirtCol,c2:look.pantsCol,h:look.height});return makeCharacter(look,1);}
 
 /* ================= FAIM / SOIF / INVENTAIRE ================= */
 const ITEMS={
@@ -6997,7 +6997,7 @@ function updateJob(dt){for(const n of EXTRA_NPC)animChar(n,0,0,false,nowT);if(!j
 }
 /* ---- téléphone ---- */
 let WP=null,wpMarker=null;
-function openPhone(){if(mode!=='play')return;openMenu('📱 TÉLÉPHONE',()=>{const L=[];L.push({label:'🛡️ Panel admin (code)',fn:()=>{closeMenu();setTimeout(openAdmin,50);}});if(NET.ok)L.push({label:'💬 Chat multijoueur',fn:()=>{closeMenu();setTimeout(openChat,50);}});
+function openPhone(){if(mode!=='play')return;openMenu('📱 TÉLÉPHONE',()=>{const L=[];L.push({label:'🛡️ Panel admin (code)',fn:()=>{closeMenu();setTimeout(openAdmin,50);}});L.push({label:'✨ Effets FX (admin)',fn:()=>{closeMenu();setTimeout(()=>{openAdmin();setTimeout(()=>{const e=document.getElementById('adFx');if(e)e.scrollIntoView({block:'start'});},80);},50);}});if(NET.ok)L.push({label:'💬 Chat multijoueur',fn:()=>{closeMenu();setTimeout(openChat,50);}});
   OWNED.forEach((o,i)=>L.push({label:`🚗 Livrer mon véhicule : ${CT[o.type].name}`,fn:()=>{closeMenu();deliverCar(o);}}));
   if(!OWNED.length)L.push({label:'🚗 Aucun véhicule — achète-en un chez Lyros Motors',dis:true,fn:()=>{}});
   const myH=HOUSES.find(h=>HSAVE[h.id].owned);if(myH)L.push({label:'🏠 GPS : ma maison',fn:()=>{WP={x:myH.door.x,z:myH.door.z};closeMenu();}});
@@ -7889,6 +7889,18 @@ function loadMichelle(){return new Promise(res=>{if(MODELS.michelle||!THREE.GLTF
   let tm=null;g.scene.traverse(o=>{if(o.isSkinnedMesh&&!tm)tm=o;});g.scene.updateMatrixWorld(true);
   const clips=['idle','walk','run'].map(n=>{const c=MODELS.xbot.animations.find(a=>a.name===n);const r=THREE.SkeletonUtils.retargetClip(tm,xs,c,{hip:'mixamorigHips',fps:20,useFirstFramePosition:true});r.name=n;r.tracks=r.tracks.filter(t=>!t.name.endsWith('.position'));return r;});
   tm.skeleton.pose();MODELS.michelle={scene:g.scene,animations:clips,skinnedMixer:true};}catch(e){console.warn('michelle',e);}res();},()=>res());}catch(e){res();}};document.head.appendChild(sc);});}
+/* ---------- personnage Striker (rig Mixamo, animations reprises du Mannequin) ---------- */
+function loadStriker(){return new Promise(res=>{if(MODELS.striker||!THREE.GLTFLoader){res();return;}setTimeout(res,25000);
+  const fin=()=>{try{if(look.model==='striker'&&MODELS.striker&&player.ch)rebuildPlayer();}catch(e){}res();};
+  const go=(src,next)=>{const sc=document.createElement('script');sc.src=src;sc.onerror=()=>next?next():res();
+  sc.onload=()=>{try{const b=atob(window.__GLB.striker);const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);delete window.__GLB.striker;
+  new THREE.GLTFLoader().parse(u.buffer,'',g=>{try{if(!MODELS.xbot){res();return;}
+   g.scene.traverse(o=>{if(o.isBone)o.name=o.name.replace(/_\d+$/,'');});
+   const xs=THREE.SkeletonUtils.clone(MODELS.xbot.scene);let sm=null;xs.traverse(o=>{if(o.isSkinnedMesh&&!sm)sm=o;});xs.skeleton=sm.skeleton;xs.updateMatrixWorld(true);
+   let tm=null;g.scene.traverse(o=>{if(o.isSkinnedMesh&&!tm)tm=o;});g.scene.updateMatrixWorld(true);
+   const clips=['idle','walk','run'].map(n=>{const c=MODELS.xbot.animations.find(a=>a.name===n);const r=THREE.SkeletonUtils.retargetClip(tm,xs,c,{hip:'mixamorigHips',fps:20,useFirstFramePosition:true});r.name=n;r.tracks=r.tracks.filter(t=>!t.name.endsWith('.position'));return r;});
+   tm.skeleton.pose();MODELS.striker={scene:g.scene,animations:clips,skinnedMixer:true};}catch(e){console.warn('striker',e);}fin();},()=>res());}catch(e){console.warn(e);res();}};document.head.appendChild(sc);};
+  go('models/Striker.js',()=>go('Striker.js',null));});}
 /* ---------- import de véhicules 3D (vehicles.xml) ---------- */
 class ModelCar extends Car{constructor(type,color,x,z,h){super(type,color,x,z,h);const T=this.t;while(this.body.children.length)this.body.remove(this.body.children[0]);for(const w of this.wheels)w.w.visible=false;
   const m=T.glb.clone(true);const box=new THREE.Box3().setFromObject(m);const sz=box.getSize(new THREE.Vector3());const s=T.L/Math.max(sz.z,sz.x,0.01);m.scale.setScalar(s);m.rotation.y=T.rot||0;m.updateMatrixWorld(true);const b2=new THREE.Box3().setFromObject(m);const c=b2.getCenter(new THREE.Vector3());m.position.set(-c.x,-b2.min.y,-c.z);
@@ -7940,13 +7952,14 @@ function openAdmin(){if(!POW.admin){const c=prompt('Code du panel admin :');if(c
 function closeAdmin(){$('#admin').classList.add('hidden');if(mode==='admin')mode='play';}
 function renderAdmin(){const P=POW;const tg=(k,n)=>`<button class="ab${P[k]?' on':''}" data-t="${k}">${n}</button>`;const pw=(k,n)=>`<button class="ab${P.power===k?' on':''}" data-p="${k}">${n}</button>`;
   $('#admin').innerHTML=`<div class="abox"><div class="ah"><h2>🛡️ PANEL ADMIN</h2><button class="btn" id="adX">Fermer</button></div>
+  <h4>✨ Effets (FX)</h4><div id="adFx"></div>
   <h4>Joueur</h4><div class="ag"><button class="ab" data-a="money">💰 Argent 1 000 000 $</button><button class="ab" data-a="full">⚡ Tout à fond</button><button class="ab" data-a="weapons">🔫 Toutes les armes</button><button class="ab" data-a="heal">❤️ Soigner + nettoyer</button>${tg('god','🛡️ Invincible')}${tg('noCops','👮 Jamais recherché')}</div>
   <h4>Pouvoirs <small>(clic gauche / tir pour lancer)</small></h4><div class="ag">${pw('fire','🔥 Boule de feu')}${pw('ice','❄️ Glace')}${pw('bolt','⚡ Éclairs')}${pw('laser','👁️ Lasers des yeux')}${pw('shock','💥 Onde de choc')}${pw(null,'✋ Aucun (armes)')}</div>
   <div class="ag">${tg('fly','🕊️ Voler')}${tg('aura','✨ Aura')}${tg('eyes','🔴 Yeux rouges')}<button class="ab${P.speed>1?' on':''}" data-a="speed">🏃 Super vitesse</button><button class="ab${P.jump>1?' on':''}" data-a="jump">🦘 Super saut</button></div>
   <div class="ag"><label>Couleur du feu / des effets <input type="color" id="adCol" value="${P.fireCol}"></label></div>
   <h4>Monde</h4><div class="ag"><label>Heure <input type="range" id="adH" min="0" max="23.9" step="0.1" value="${timeOfDay.toFixed(1)}"></label><select id="adW">${WX.KINDS.map((k,i)=>`<option value="${i}"${i===WX.kind?' selected':''}>${k[1]} ${k[0]}</option>`).join('')}</select>
   <select id="adV"><option value="">🚗 Faire apparaître un véhicule…</option>${Object.keys(CT).filter(k=>k!=='heli'&&k!=='police').map(k=>`<option value="${k}">${CT[k].name||k}</option>`).join('')}<option value="heli">Hélicoptère</option></select>${tg('tpClick','📍 TP en cliquant sur la carte')}<button class="ab" data-a="clearW">⭐ Effacer les étoiles</button><button class="ab" data-a="night">🌙 Nuit / ☀️ Jour</button></div></div>`;
-  const A=$('#admin');A.querySelector('#adX').onclick=closeAdmin;
+  const A=$('#admin');A.querySelector('#adX').onclick=closeAdmin;try{FXMENU.mount(A.querySelector('#adFx'));}catch(e){console.warn('FX',e);}
   A.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const k=b.dataset.t;P[k]=!P[k];if(k==='fly'&&P.fly){player.vy=0;toast('VOL','Espace : monter · Maj : descendre',2000);}if(k==='eyes')setEyes(P.eyes);renderAdmin();});
   A.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{P.power=b.dataset.p==='null'?null:b.dataset.p;if(P.power==='laser'){P.eyes=true;setEyes(true);}renderAdmin();});
   A.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;
@@ -8102,7 +8115,7 @@ function netSend(dt){if(!NET.ok)return;NET.sendT-=dt;if(NET.sendT>0)return;NET.s
   NET.ws.send(JSON.stringify({t:'st',x:+player.x.toFixed(2),y:+player.y.toFixed(2),z:+player.z.toFixed(2),yaw:+player.yaw.toFixed(2),sp:+Math.hypot(player.vx||0,player.vz||0).toFixed(1),car:c?{ty:c.type||c.t.name,col:'#'+c.paint.color.getHexString(),h:+c.h.toFixed(2)}:null,heli:!!h,dead:player.deadT>0}));}
 function nameTag(text){const c=mkCanvas(256,64),g=c.getContext('2d');g.fillStyle='rgba(0,0,0,0.55)';g.fillRect(0,8,256,48);g.fillStyle='#fff';g.font='bold 30px Inter, Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(text,128,33);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:toTex(c),depthWrite:false,transparent:true}));s.scale.set(1.6,0.4,1);return s;}
 function netState(list){const seen=new Set();for(const p of list){if(p.id===NET.id)continue;seen.add(p.id);let o=NET.others[p.id];
-  if(!o){const L=Object.assign({},DEF,p.look||{});const ch=(L.model==='realiste'&&MODELS.soldier)?makeRealCharacter('soldier',{}):makeCharacter(L,0.5);scene.add(ch.root);const tag=nameTag(p.pseudo);scene.add(tag);o=NET.others[p.id]={ch,tag,x:p.x,y:p.y,z:p.z,yaw:p.yaw,car:null,pseudo:p.pseudo};}
+  if(!o){const L=Object.assign({},DEF,p.look||{});const ch=(L.model==='striker'&&MODELS.striker)?makeRealCharacter('striker',{}):(L.model==='realiste'&&MODELS.soldier)?makeRealCharacter('soldier',{}):makeCharacter(L,0.5);scene.add(ch.root);const tag=nameTag(p.pseudo);scene.add(tag);o=NET.others[p.id]={ch,tag,x:p.x,y:p.y,z:p.z,yaw:p.yaw,car:null,pseudo:p.pseudo};}
   o.tx=p.x;o.ty=p.y;o.tz=p.z;o.tyaw=p.yaw;o.sp=p.sp;o.dead=p.dead;
   if(p.car){const key=p.car.ty+p.car.col;if(!o.car||o.carKey!==key){if(o.car)scene.remove(o.car.mesh);const ty=Object.keys(CT).find(k=>k===p.car.ty)||'sedan';const c=spawnCar(p.x,p.z,p.car.h,ty,new THREE.Color(p.car.col).getHex());cars.splice(cars.indexOf(c),1);o.car=c;o.carKey=key;}o.car.th=p.car.h;}
   else if(o.car){scene.remove(o.car.mesh);o.car=null;}}
@@ -8117,7 +8130,7 @@ function openChat(){if(!NET.ok){toast('Multijoueur indisponible','Seulement sur 
   i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){const v=i.value.trim().slice(0,140);if(v)NET.ws.send(JSON.stringify({t:'chat',msg:v}));closeChat();}else if(e.key==='Escape')closeChat();};}
 function closeChat(){$('#chatIn').classList.add('hidden');$('#chatIn').blur();if(mode==='chat')mode='play';}
 
-const MODELS_P=loadModels();
+const MODELS_P=loadModels();MODELS_P.then(()=>loadStriker());
 /* ================= INIT ================= */
 async function init(){
   upgradeAudio();upgradeAudio2();upgradeAudio3();buildCity();buildRamps();buildRail();buildNightSky();buildHillSign();buildCityExtras();setupGym();setupBank();buildStationMeshes();buildBillboards();buildBeach();buildMarina();setupFishing();buildAmbientPeople();buildStreetLife();buildAtms();setupStations();buildHouses();buildTowerDetails();buildExtraHouses();buildMap();updateSky();updateEnv();
@@ -8143,5 +8156,6 @@ setTimeout(()=>{waitLogin().then(()=>init()).catch(e=>{console.error(e);$('#load
 requestAnimationFrame(frame);
 </script>
 <div id="admin" class="hidden"></div><div id="mech" class="hidden"></div><div id="chat"></div><input id="chatIn" class="hidden" type="text" maxlength="140" placeholder="Message… (Entrée)"><div id="netN"></div>
+<script src="fxmenu.js"></script>
 </body>
 </html>
